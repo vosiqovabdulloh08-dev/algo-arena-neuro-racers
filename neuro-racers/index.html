@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuro Racers</title>
+<style>
+:root{--bg:#06080f;--panel:#0d1220;--line:#1c2742;--txt:#e2e8ff;--dim:#7c89b0;--lime:#a3e635;--mg:#f472b6;--cy:#22d3ee;--yel:#fde047}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#a3e63514,transparent),radial-gradient(900px 500px at 0% 0%,#f472b614,transparent),var(--bg);color:var(--txt);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line)}
+.logo{font:800 22px/1 "Cascadia Code",Consolas,monospace;letter-spacing:.1em}.logo b{color:var(--lime);text-shadow:0 0 14px var(--lime)}
+.sub{color:var(--dim);flex:1}
+input[type=text]{background:#0a1022;border:1px solid var(--line);color:var(--txt);padding:7px 10px;border-radius:8px;font:inherit}
+#db{font-size:12px;color:var(--lime)}#db.off{color:var(--mg)}
+main{max-width:1280px;margin:0 auto;padding:20px 24px 40px;display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+canvas{border:1px solid var(--line);border-radius:12px;max-width:100%;height:auto;box-shadow:0 0 50px #a3e63510}
+#stage{position:relative}#msg{position:absolute;left:0;right:0;top:44%;text-align:center;font:800 34px system-ui;text-shadow:0 0 20px #000;pointer-events:none}
+aside{flex:1;min-width:290px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{margin:0 0 10px;font:700 11px/1 "Cascadia Code",Consolas,monospace;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.btn{background:#121a30;border:1px solid var(--line);color:var(--txt);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit;font-weight:600}
+.btn:hover{border-color:var(--lime)}
+.btn.go{background:linear-gradient(135deg,#65a30d,#db2777);border-color:transparent;color:#fff}.btn.go:hover{filter:brightness(1.15)}
+label.sl{display:flex;align-items:center;gap:10px;color:var(--dim)}label.sl input{flex:1;accent-color:var(--lime)}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.big{font:700 24px/1 "Cascadia Code",Consolas,monospace;color:var(--lime)}.kv small{display:block;color:var(--dim);font-size:11px;margin-top:4px}
+.hint{color:var(--dim);font-size:12px;margin:8px 0 0}
+#hof{list-style:none;margin:0;padding:0}#hof li{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+#hof li span{flex:1}#hof li em{color:var(--lime);font:12px Consolas,monospace;font-style:normal}
+#hof .btn{padding:3px 9px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">NEURO<b>·</b>RACERS</div>
+  <div class="sub">Cars with tiny brains. Nobody teaches them to drive: they evolve.</div>
+  <div><input type="text" id="name" maxlength="20" placeholder="your name" size="12"> <span id="db">● DB</span></div>
+</header>
+<main>
+  <div id="stage"><canvas id="cv" width="900" height="600"></canvas><div id="msg"></div></div>
+  <aside>
+    <div class="card"><div class="kv">
+      <div><div class="big" id="kGen">1</div><small>generation</small></div>
+      <div><div class="big" id="kAlive">0</div><small>cars alive</small></div>
+      <div><div class="big" id="kBest">0</div><small>best (of <span id="kMax"></span>)</small></div></div>
+      <canvas id="chart" width="300" height="110" style="width:100%;margin-top:12px;box-shadow:none"></canvas>
+      <p class="hint" style="margin-top:4px"><span style="color:var(--lime)">━</span> best per generation &nbsp;<span style="color:var(--cy)">━</span> average</p><p class="hint" id="info" style="margin-top:2px"></p></div>
+    <div class="card"><div class="row">
+      <button class="btn go" id="bRace">🏁 Race the best brain</button>
+      <button class="btn" id="bEvo">🧬 Back to evolving</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="bTrack">🎲 New track</button><button class="btn" id="bReset">↺ Restart evolution</button><button class="btn" id="bSave">💾 Save best brain</button></div>
+      <label class="sl" style="margin-top:10px">Speed <input type="range" id="spd" min="1" max="40" value="3"></label>
+      <p class="hint">Race mode: arrow keys. Up = gas, left/right = steer. Crash and you respawn at your last checkpoint.</p></div>
+    <div class="card"><h3>Hall of fame (database)</h3><ul id="hof"></ul></div>
+    <div class="card"><h3>How it works</h3><p class="hint" style="margin:0">Each car has 5 distance sensors (the lines) and a neural network of 74 numbers that turns sensor values into steering and gas. 60 cars start with random numbers. The best ones breed (mix their numbers and mutate a little). After some generations they can drive a full lap. That is a <b>genetic algorithm</b>.</p></div>
+  </aside>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const setDb = ok => { const e = $('#db'); e.textContent = ok ? '● SQLite online' : '● DB offline'; e.className = ok ? '' : 'off'; };
+async function api(url, body) {
+  try { const r = await fetch(url, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined); if (!r.ok) throw 0; setDb(true); return await r.json(); }
+  catch { setDb(false); return null; }
+}
+$('#name').value = localStorage.getItem('racer-name') || ''; $('#name').oninput = e => localStorage.setItem('racer-name', e.target.value);
+
+const W = 900, H = 600, TW = 28, NCP = 80, IN = 6, HID = 8, OUT = 2, GENES = IN * HID + HID + HID * OUT + OUT; // 74
+const POP = 60, MAXF = 1800, RAYS = [-1.05, -.52, 0, .52, 1.05], RLEN = 120;
+$('#kMax').textContent = NCP + 81;
+const cv = $('#cv'), cx = cv.getContext('2d');
+
+/* ---------- track from a seed: a smooth closed curve, drawn once, turned into a pixel mask ---------- */
+const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+let seed, cps, mask, bg;
+function buildTrack(s) {
+  seed = s; const r = rng(s), A = [0, 0, .08 + r() * .12, .05 + r() * .09, .04 + r() * .05, .02 + r() * .04], P = A.map(() => r() * 6.28);
+  const pt = th => { let k = 1; for (let n = 2; n <= 5; n++) k += A[n] * Math.cos(n * th + P[n]); return [W / 2 + Math.cos(th) * 200 * 1.35 * k, H / 2 + Math.sin(th) * 200 * .85 * k]; };
+  const M = 400, line = Array.from({ length: M }, (_, i) => pt(i / M * 6.2832));
+  cps = Array.from({ length: NCP }, (_, i) => pt(i / NCP * 6.2832));
+  const path = c => { c.beginPath(); line.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
+  const off = document.createElement('canvas'); off.width = W; off.height = H; const o = off.getContext('2d');
+  o.fillStyle = '#000'; o.fillRect(0, 0, W, H); o.strokeStyle = '#fff'; o.lineWidth = TW; o.lineJoin = 'round'; path(o); o.stroke();
+  const d = o.getImageData(0, 0, W, H).data; mask = new Uint8Array(W * H); for (let i = 0; i < mask.length; i++) mask[i] = d[i * 4] > 128;
+  bg = document.createElement('canvas'); bg.width = W; bg.height = H; const b = bg.getContext('2d');
+  b.fillStyle = '#080c18'; b.fillRect(0, 0, W, H); b.lineJoin = 'round';
+  b.strokeStyle = '#a3e63566'; b.lineWidth = TW + 6; b.shadowColor = '#a3e635'; b.shadowBlur = 16; path(b); b.stroke(); b.shadowBlur = 0;
+  b.strokeStyle = '#141c33'; b.lineWidth = TW; path(b); b.stroke();
+  b.strokeStyle = '#26335a'; b.lineWidth = 2; b.setLineDash([10, 14]); path(b); b.stroke(); b.setLineDash([]);
+  const [sx, sy] = cps[0], [nx, ny] = cps[1], a = Math.atan2(ny - sy, nx - sx);
+  b.save(); b.translate(sx, sy); b.rotate(a); for (let i = 0; i < 8; i++) { b.fillStyle = i % 2 ? '#fff' : '#111'; b.fillRect(-4, -TW / 2 + i * 8, 8, 8); } b.restore();
+  $('#seedTxt') && ($('#seedTxt').textContent = s);
+}
+const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && mask[(y | 0) * W + (x | 0)] === 1;
+
+/* ---------- the brain: 6 inputs -> 8 hidden (tanh) -> 2 outputs (steer, gas). All 74 numbers live in one array ---------- */
+function think(g, inp) {
+  const h = new Array(HID);
+  for (let j = 0; j < HID; j++) { let s = g[IN * HID + j]; for (let i = 0; i < IN; i++) s += g[j * IN + i] * inp[i]; h[j] = Math.tanh(s); }
+  const base = IN * HID + HID, out = [0, 0];
+  for (let k = 0; k < OUT; k++) { let s = g[base + HID * OUT + k]; for (let j = 0; j < HID; j++) s += g[base + k * HID + j] * h[j]; out[k] = Math.tanh(s); }
+  return out;
+}
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.2832 * Math.random());
+const randGenome = () => Array.from({ length: GENES }, gauss);
+const mutate = (g, rate = .12, amt = .5) => g.map(x => Math.random() < rate ? x + gauss() * amt : x);
+
+/* ---------- cars ---------- */
+function newCar(genome, human = false) {
+  const [x, y] = cps[0], [nx, ny] = cps[1];
+  return { x, y, a: Math.atan2(ny - y, nx - x), v: 2, next: 1, last: 0, frames: 0, alive: true, fin: false, finFrame: 0, fit: 0, g: genome, human, safe: { x, y, a: Math.atan2(ny - y, nx - x), next: 1 } };
+}
+function sense(c) {
+  const inp = RAYS.map(da => { let d = 4; for (; d <= RLEN; d += 4) if (!on(c.x + Math.cos(c.a + da) * d, c.y + Math.sin(c.a + da) * d)) break; return Math.min(d, RLEN) / RLEN; });
+  inp.push(c.v / 7); return inp;
+}
+function stepCar(c, steer, gas) {
+  if (!c.alive) return;
+  c.a += steer * .075; c.v = 1.5 + (gas + 1) / 2 * 5.5; c.x += Math.cos(c.a) * c.v; c.y += Math.sin(c.a) * c.v; c.frames++;
+  if (!on(c.x, c.y)) { c.alive = false; return; }
+  let t = cps[c.next % NCP], d = Math.hypot(t[0] - c.x, t[1] - c.y);
+  if (d < TW * .9) {
+    c.next++; c.last = c.frames;
+    const p = cps[(c.next - 1) % NCP], q = cps[c.next % NCP]; c.safe = { x: p[0], y: p[1], a: Math.atan2(q[1] - p[1], q[0] - p[0]), next: c.next };
+    if (c.next > NCP) { c.fin = true; c.alive = false; c.finFrame = c.frames; c.fit = NCP + 1 + Math.max(0, (600 - c.frames) / 600) * 80; return; }
+    t = cps[c.next % NCP]; d = Math.hypot(t[0] - c.x, t[1] - c.y);
+  } else if (c.frames - c.last > 120) c.alive = false; // stuck or driving in circles
+  c.fit = (c.next - 1) + Math.max(0, 1 - d / 25);
+}
+function respawn(c) { Object.assign(c, { x: c.safe.x, y: c.safe.y, a: c.safe.a, next: c.safe.next, last: c.frames, v: 2, alive: true }); }
+
+/* ---------- evolution ---------- */
+let mode = 'evo', gen = 1, pop = [], hist = [], bestEver = null, gfr = 0, genomes = Array.from({ length: POP }, randGenome);
+const keys = {};
+function spawnPop() { pop = genomes.map(g => newCar(g)); gfr = 0; }
+function endGen() {
+  pop.sort((a, b) => b.fit - a.fit);
+  const best = pop[0], avg = pop.reduce((s, c) => s + c.fit, 0) / pop.length;
+  hist.push([best.fit, avg]);
+  if (!bestEver || best.fit > bestEver.fit) bestEver = { fit: best.fit, genome: [...best.g], gen, seed, lap: best.fin ? best.finFrame : 0 };
+  const ranked = pop.map(c => c.g), pick = () => { let b = null; for (let i = 0; i < 3; i++) { const k = Math.random() * ranked.length | 0; if (b === null || k < b) b = k; } return ranked[b]; };
+  const next = ranked.slice(0, 4);                                   // elites live on unchanged
+  while (next.length < POP - 3) { const p = pick(), q = pick(); next.push(mutate(p.map((x, i) => Math.random() < .5 ? x : q[i]))); } // breed: mix two parents, then mutate
+  while (next.length < POP) next.push(randGenome());                 // fresh blood
+  genomes = next; gen++; spawnPop();
+}
+function updateEvo(steps) {
+  for (let s = 0; s < steps; s++) {
+    let alive = 0;
+    for (const c of pop) if (c.alive) { const [st, gas] = think(c.g, sense(c)); stepCar(c, st, gas); alive++; }
+    if (++gfr >= MAXF || !alive) { endGen(); }
+  }
+}
+
+/* ---------- race against the best brain ---------- */
+let race = null;
+function startRace() {
+  if (!bestEver) { flash('Evolve a bit first: no brain to race yet'); return; }
+  mode = 'race'; race = { me: newCar(null, true), ai: newCar(bestEver.genome), done: false }; $('#msg').textContent = '';
+}
+function updateRace() {
+  if (race.done) return;
+  const { me, ai } = race;
+  stepCar(me, (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), keys.ArrowUp ? .3 : -.2);
+  const [st, gas] = think(ai.g, sense(ai)); stepCar(ai, st, gas);
+  for (const c of [me, ai]) if (!c.alive && !c.fin) respawn(c);
+  if (me.fin || ai.fin) { race.done = true; flash(me.fin && (!ai.fin || me.finFrame <= ai.finFrame) ? '🏆 YOU WIN' : '🤖 THE BRAIN WINS', true); }
+}
+let flashT; function flash(t, keep) { $('#msg').textContent = t; clearTimeout(flashT); if (!keep) flashT = setTimeout(() => $('#msg').textContent = '', 2200); }
+
+/* ---------- drawing ---------- */
+function car(c, col, rays) {
+  if (rays) { cx.strokeStyle = '#f472b655'; RAYS.forEach((da, i) => { const d = sense(c)[i] * RLEN; cx.beginPath(); cx.moveTo(c.x, c.y); cx.lineTo(c.x + Math.cos(c.a + da) * d, c.y + Math.sin(c.a + da) * d); cx.stroke(); }); }
+  cx.save(); cx.translate(c.x, c.y); cx.rotate(c.a); cx.scale(2, 2); cx.fillStyle = col; cx.shadowColor = col; cx.shadowBlur = 10;
+  cx.beginPath(); cx.moveTo(9, 0); cx.lineTo(-7, -5); cx.lineTo(-4, 0); cx.lineTo(-7, 5); cx.closePath(); cx.fill(); cx.restore();
+}
+let drawn = -1;
+function chart() {
+  drawn = hist.length;
+  const l = hist.at(-1); $('#info').textContent = l ? `last gen: avg ${l[1].toFixed(1)} of ${NCP} checkpoints` + (bestEver && bestEver.lap ? ` · best lap ${bestEver.lap} frames` : '') : '';
+  const c = $('#chart').getContext('2d'); c.clearRect(0, 0, 300, 110); c.strokeStyle = '#1c2742'; c.strokeRect(.5, .5, 299, 109);
+  [1, 0].forEach(k => { c.strokeStyle = k ? '#22d3ee' : '#a3e635'; c.lineWidth = 2; c.beginPath(); hist.slice(-60).forEach((h, i, a) => { const x = a.length < 2 ? 0 : i / (a.length - 1) * 296 + 2, y = 106 - h[k] / (NCP + 82) * 102; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); });
+}
+function frame() {
+  cx.drawImage(bg, 0, 0);
+  if (mode === 'evo') {
+    updateEvo(+$('#spd').value);
+    const live = pop.filter(c => c.alive); let lead = null; for (const c of live) if (!lead || c.fit > lead.fit) lead = c;
+    for (const c of live) if (c !== lead) car(c, '#22d3ee');
+    if (lead) car(lead, '#f472b6', true);
+    $('#kGen').textContent = gen; $('#kAlive').textContent = live.length; $('#kBest').textContent = Math.max(0, ...pop.map(c => c.fit)).toFixed(1);
+    if (hist.length !== drawn) { drawn = hist.length; chart(); }
+  } else {
+    updateRace(); car(race.ai, '#f472b6'); car(race.me, '#fde047');
+    cx.fillStyle = '#e2e8ff'; cx.font = '13px Consolas'; cx.fillText(`you ${race.me.next - 1}/${NCP}   brain ${race.ai.next - 1}/${NCP}`, 14, 22);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls + database ---------- */
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.key.startsWith('Arrow')) { keys[e.key] = true; e.preventDefault(); } });
+addEventListener('keyup', e => delete keys[e.key]);
+$('#bRace').onclick = startRace;
+$('#bEvo').onclick = () => { mode = 'evo'; $('#msg').textContent = ''; };
+const reset = (s) => { buildTrack(s); gen = 1; hist = []; bestEver = null; genomes = Array.from({ length: POP }, randGenome); spawnPop(); mode = 'evo'; chart(); };
+$('#bTrack').onclick = () => reset(Math.random() * 1e6 | 0);
+$('#bReset').onclick = () => reset(seed);
+$('#bSave').onclick = async () => {
+  if (!bestEver) return flash('Nothing to save yet');
+  const r = await api('/api/brains', { name: $('#name').value.trim() || 'anon', seed: bestEver.seed, gen: bestEver.gen, fitness: +bestEver.fit.toFixed(3), lap_frames: bestEver.lap, genome: bestEver.genome });
+  if (r) { flash('Saved to the hall of fame ✔'); loadHof(); }
+};
+async function loadHof() {
+  const l = await api('/api/brains'); if (!l) return;
+  $('#hof').innerHTML = l.map(b => `<li><span>${esc(b.name)} <small style="color:var(--dim)">seed ${b.seed} · gen ${b.gen}</small></span><em>${b.fitness}</em><button class="btn" data-id="${b.id}">Load</button></li>`).join('') || '<li style="color:var(--dim)">empty: be the first</li>';
+}
+$('#hof').onclick = async e => {
+  const id = e.target.dataset.id; if (!id) return;
+  const b = await api('/api/brains/' + id); if (!b) return;
+  reset(b.seed); bestEver = { fit: b.fitness, genome: b.genome, gen: b.gen, seed: b.seed, lap: 0 };
+  genomes = [b.genome, ...Array.from({ length: POP - 1 }, () => mutate(b.genome, .15, .3))]; spawnPop(); // keep evolving from this champion
+  flash('Brain loaded: it is the ancestor of this population');
+};
+reset(Math.random() * 1e6 | 0); loadHof(); frame();
+</script>
+</body>
+</html>
